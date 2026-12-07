@@ -1,0 +1,7 @@
+# Known Limitations & Operational Boundaries
+
+1. **Company Contact Information Defaults**: Personal company email, sales email, support email, phone number, WhatsApp number, office address, and social URLs intentionally ship unconfigured (`null`) rather than using invented placeholder data. Configure real details in `/admin/company` before public launch.
+2. **Testimonials**: Zero fake testimonials are seeded; the testimonials strip on `/` activates automatically once an administrator creates and publishes genuine customer feedback in `/admin/testimonials`.
+3. **Live Vercel Demo Database State**: Inspection of `https://restaurant-management-system-one-kappa.vercel.app/` showed `/login` online (HTTP 200) while demo tenant `brew-and-crumb` returned `404` / `401` on unseeded credentials at capture time. Product screenshots included in `/public/screenshots/` were captured directly from running the exact `Das-R10/RestaurantManagementSystem` source repository locally with its official `prisma/seed.ts` dataset.
+4. **Media Uploads on Serverless Hosts**: `/api/admin/media` saves uploaded files to `public/uploads/`. For stateless serverless hosting (e.g. Vercel), swap local disk writes for S3, R2, or Vercel Blob storage.
+5. **In-Memory Rate Limiter**: `src/lib/rate-limit.ts` uses an in-memory sliding bucket suitable for single-node deployments; switch to Redis/Upstash for distributed multi-region rate limiting under heavy traffic.

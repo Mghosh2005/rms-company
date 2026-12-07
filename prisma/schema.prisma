@@ -1,0 +1,460 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider          = "postgresql"
+  url               = env("DATABASE_URL")
+  directUrl         = env("DIRECT_URL")
+  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+}
+
+enum AdminRole {
+  SUPER_ADMIN
+  ADMIN
+}
+
+enum FeatureCategory {
+  CUSTOMER_EXPERIENCE
+  RESTAURANT_OPERATIONS
+  AI_AND_AUTOMATION
+  INVENTORY_AND_SUPPLY
+  MANAGEMENT_AND_INTELLIGENCE
+}
+
+enum FeatureAvailability {
+  LIVE
+  BETA
+  UPCOMING
+}
+
+enum AddOnFrequency {
+  MONTHLY
+  USAGE_BASED
+  ONE_TIME
+  CUSTOM_SCOPE
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum MediaCategory {
+  SCREENSHOT
+  PHOTOGRAPHY
+  BRANDING
+  VIDEO
+  OTHER
+}
+
+enum BusinessType {
+  FOOD_TRUCK
+  CAFE
+  RESTAURANT
+  PREMIUM_RESTAURANT
+  RESTAURANT_CHAIN
+  OTHER
+}
+
+enum ContactMethod {
+  PHONE
+  WHATSAPP
+  EMAIL
+}
+
+enum LeadSource {
+  HOMEPAGE
+  FEATURES
+  SOLUTIONS
+  PRICING
+  DEMO
+  CONTACT
+  OTHER
+}
+
+enum EnquiryType {
+  GENERAL
+  PRICING
+  FEATURE
+  SOLUTION
+  PRODUCT_DEMO
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  DEMO_ARRANGED
+  DEMO_COMPLETED
+  PROPOSAL_SENT
+  NEGOTIATION
+  CONVERTED
+  NOT_INTERESTED
+}
+
+enum DemoRequestStatus {
+  REQUESTED
+  CONTACTED
+  ARRANGED_MANUALLY
+  COMPLETED
+  CANCELLED
+}
+
+model AdminUser {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  name           String
+  passwordHash   String
+  role           AdminRole @default(ADMIN)
+  isActive       Boolean   @default(true)
+  sessionVersion Int       @default(1)
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  sessions      AdminSession[]
+  assignedLeads Lead[]         @relation("AssignedLeads")
+  leadNotes     LeadNote[]
+  arrangedDemos DemoBooking[]  @relation("ArrangedDemos")
+  auditLogs     AuditLog[]
+  mediaAssets   MediaAsset[]
+
+  @@index([role, isActive])
+}
+
+model AdminSession {
+  id          String    @id @default(cuid())
+  adminUserId String
+  tokenId     String    @unique
+  userAgent   String?
+  ipAddress   String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId, expiresAt])
+}
+
+model PricingPlan {
+  id                String   @id @default(cuid())
+  slug              String   @unique
+  name              String
+  tagline           String
+  monthlyPriceLabel String
+  setupFeeLabel     String
+  targetAudience    String
+  badge             String?
+  ctaLabel          String   @default("Contact RMS")
+  thirdPartyNote    String?
+  isFeatured        Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  sortOrder         Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  features   PlanFeature[]
+  addOnLinks AddOnPlan[]
+  leads      Lead[]
+
+  @@index([isActive, sortOrder])
+}
+
+model PlanFeature {
+  id         String   @id @default(cuid())
+  planId     String
+  label      String
+  category   String?
+  isIncluded Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+
+  plan PricingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@index([planId, sortOrder])
+}
+
+model Feature {
+  id                 String              @id @default(cuid())
+  slug               String              @unique
+  name               String
+  category           FeatureCategory
+  description        String
+  businessBenefit    String
+  availabilityStatus FeatureAvailability @default(LIVE)
+  imageUrl           String?
+  imageAlt           String?
+  moduleRef          String?
+  isHighlighted      Boolean             @default(false)
+  isActive           Boolean             @default(true)
+  sortOrder          Int                 @default(0)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([category, isActive, sortOrder])
+  @@index([availabilityStatus])
+}
+
+model AddOn {
+  id                 String              @id @default(cuid())
+  slug               String              @unique
+  name               String
+  description        String
+  priceLabel         String
+  billingFrequency   AddOnFrequency      @default(CUSTOM_SCOPE)
+  availabilityStatus FeatureAvailability @default(UPCOMING)
+  isActive           Boolean             @default(true)
+  sortOrder          Int                 @default(0)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  planLinks AddOnPlan[]
+
+  @@index([isActive, sortOrder])
+}
+
+model AddOnPlan {
+  id      String @id @default(cuid())
+  addOnId String
+  planId  String
+
+  addOn AddOn       @relation(fields: [addOnId], references: [id], onDelete: Cascade)
+  plan  PricingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([addOnId, planId])
+}
+
+model CompanySettings {
+  id                     String   @id @default("company_default")
+  companyName            String   @default("RMS")
+  tagline                String   @default("The intelligence behind every great service.")
+  logoUrl                String?  @default("/branding/rms-icon.png")
+  darkLogoUrl            String?  @default("/branding/rms-logo.png")
+  companyEmail           String?
+  salesEmail             String?
+  supportEmail           String?
+  phone                  String?
+  whatsappNumber         String?
+  whatsappDefaultMessage String?  @default("Hello RMS team, we would like to discuss RMS for our food business.")
+  address                String?
+  workingHours           String?
+  mapUrl                 String?
+  timezone               String   @default("Asia/Kolkata")
+  canonicalBaseUrl       String?
+  liveDemoUrl            String?  @default("https://restaurant-management-system-one-kappa.vercel.app")
+  guestStorefrontDemoUrl String?  @default("https://restaurant-management-system-one-kappa.vercel.app/order/brew-and-crumb")
+  twitterUrl             String?
+  linkedinUrl            String?
+  instagramUrl           String?
+  youtubeUrl             String?
+  footerDescription      String?  @default("An intelligent operating platform connecting customer interactions, kitchen execution, billing, inventory, and analytics for modern food businesses.")
+  copyrightText          String?  @default("© RMS — Restaurant Management System. Direct enterprise & hospitality sales.")
+  updatedAt              DateTime @updatedAt
+}
+
+model WebsitePage {
+  id            String        @id @default(cuid())
+  slug          String        @unique
+  title         String
+  status        PublishStatus @default(PUBLISHED)
+  draftJson     Json?
+  publishedJson Json?
+  publishedAt   DateTime?
+  updatedById   String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  sections WebsiteSection[]
+}
+
+model WebsiteSection {
+  id                String        @id @default(cuid())
+  pageId            String
+  sectionKey        String
+  title             String
+  eyebrow           String?
+  headline          String
+  subheadline       String?
+  body              String?
+  ctaPrimaryLabel   String?
+  ctaSecondaryLabel String?
+  mediaUrl          String?
+  mediaAlt          String?
+  isVisible         Boolean       @default(true)
+  status            PublishStatus @default(PUBLISHED)
+  draftJson         Json?
+  publishedJson     Json?
+  sortOrder         Int           @default(0)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  page WebsitePage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, sectionKey])
+  @@index([pageId, sortOrder])
+}
+
+model FAQ {
+  id          String   @id @default(cuid())
+  question    String
+  answer      String
+  category    String   @default("General")
+  isPublished Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished, sortOrder])
+}
+
+model Testimonial {
+  id           String   @id @default(cuid())
+  authorName   String
+  authorRole   String?
+  businessName String
+  businessType String?
+  quote        String
+  rating       Int      @default(5)
+  isPublished  Boolean  @default(false)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isPublished, sortOrder])
+}
+
+model MediaAsset {
+  id           String        @id @default(cuid())
+  title        String
+  fileName     String
+  url          String        @unique
+  mimeType     String
+  sizeBytes    Int           @default(0)
+  width        Int?
+  height       Int?
+  altText      String
+  category     MediaCategory @default(SCREENSHOT)
+  isSystem     Boolean       @default(false)
+  uploadedById String?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  uploadedBy AdminUser? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+
+  @@index([category, createdAt])
+}
+
+model Lead {
+  id                     String        @id @default(cuid())
+  referenceCode          String        @unique
+  contactPerson          String
+  businessName           String
+  email                  String
+  phone                  String
+  businessType           BusinessType
+  outletsCount           Int           @default(1)
+  interestedPlanId       String?
+  interestedPlanName     String?
+  interestedFeatures     String[]      @default([])
+  preferredContactMethod ContactMethod @default(PHONE)
+  message                String?
+  source                 LeadSource    @default(CONTACT)
+  enquiryType            EnquiryType   @default(GENERAL)
+  contextSummary         String?
+  status                 LeadStatus    @default(NEW)
+  assignedToId           String?
+  nextFollowUpAt         DateTime?
+  createdAt              DateTime      @default(now())
+  updatedAt              DateTime      @updatedAt
+
+  interestedPlan PricingPlan?   @relation(fields: [interestedPlanId], references: [id], onDelete: SetNull)
+  assignedTo     AdminUser?     @relation("AssignedLeads", fields: [assignedToId], references: [id], onDelete: SetNull)
+  notes          LeadNote[]
+  activities     LeadActivity[]
+  demoRequest    DemoBooking?
+
+  @@index([status, createdAt])
+  @@index([source, createdAt])
+  @@index([assignedToId])
+  @@index([email])
+}
+
+model LeadNote {
+  id         String   @id @default(cuid())
+  leadId     String
+  authorId   String?
+  authorName String
+  body       String
+  createdAt  DateTime @default(now())
+
+  lead   Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  author AdminUser? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([leadId, createdAt])
+}
+
+model LeadActivity {
+  id           String   @id @default(cuid())
+  leadId       String
+  actorId      String?
+  actorName    String
+  activityType String
+  detail       String
+  createdAt    DateTime @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId, createdAt])
+}
+
+model DemoBooking {
+  id                 String            @id @default(cuid())
+  leadId             String            @unique
+  requestedChannel   ContactMethod     @default(PHONE)
+  preferredTimeframe String?
+  notes              String?
+  arrangementStatus  DemoRequestStatus @default(REQUESTED)
+  arrangedById       String?
+  arrangedForAt      DateTime?
+  meetingDetails     String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  lead       Lead       @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  arrangedBy AdminUser? @relation("ArrangedDemos", fields: [arrangedById], references: [id], onDelete: SetNull)
+
+  @@index([arrangementStatus, createdAt])
+}
+
+model SEOSettings {
+  id              String   @id @default(cuid())
+  pageSlug        String   @unique
+  title           String
+  metaDescription String
+  ogTitle         String?
+  ogDescription   String?
+  ogImageUrl      String?
+  canonicalPath   String?
+  robotsIndex     Boolean  @default(true)
+  robotsFollow    Boolean  @default(true)
+  updatedAt       DateTime @updatedAt
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  adminUserId  String?
+  actorEmail   String
+  action       String
+  entityType   String
+  entityId     String?
+  summary      String
+  metadataJson Json?
+  ipAddress    String?
+  createdAt    DateTime @default(now())
+
+  adminUser AdminUser? @relation(fields: [adminUserId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, createdAt])
+  @@index([adminUserId, createdAt])
+}
