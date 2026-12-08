@@ -188,7 +188,9 @@ export async function POST(req: NextRequest) {
       }),
     ]);
 
-    if (!emailOutcome.skipped) {
+    const shouldLogEmailOutcome =
+      !emailOutcome.skipped || Boolean(process.env.RESEND_API_KEY?.trim());
+    if (shouldLogEmailOutcome) {
       await prisma.leadActivity
         .create({
           data: {
@@ -196,10 +198,14 @@ export async function POST(req: NextRequest) {
             actorName: "System Notifier",
             activityType: emailOutcome.sent
               ? "EMAIL_NOTIFICATION_SENT"
-              : "EMAIL_NOTIFICATION_FAILED",
+              : emailOutcome.skipped
+                ? "EMAIL_NOTIFICATION_SKIPPED"
+                : "EMAIL_NOTIFICATION_FAILED",
             detail: emailOutcome.sent
               ? `Delivered Resend notification email (${emailOutcome.messageId || "ok"}).`
-              : `Email delivery warning (lead preserved): ${emailOutcome.reason || "error"}`,
+              : emailOutcome.skipped
+                ? `Skipped Resend email (lead preserved): ${emailOutcome.reason || "recipient unconfigured"}`
+                : `Email delivery warning (lead preserved): ${emailOutcome.reason || "error"}`,
           },
         })
         .catch(() => {});

@@ -58,7 +58,12 @@ export async function checkRateLimit(
   maxRequests: number,
   windowMs: number,
 ): Promise<{ allowed: true } | { allowed: false; retryAfterSeconds: number }> {
-  if (!process.env.DATABASE_URL) {
+  const hasDbUrl = Boolean(
+    process.env.DATABASE_URL ||
+      process.env.POSTGRES_PRISMA_URL ||
+      process.env.POSTGRES_URL,
+  );
+  if (!hasDbUrl) {
     return checkMemoryRateLimit(key, maxRequests, windowMs);
   }
 

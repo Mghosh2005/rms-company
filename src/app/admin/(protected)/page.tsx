@@ -2,6 +2,8 @@ import React from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { prisma } from "@/lib/db";
+import { isCloudinaryConfigured } from "@/lib/cloudinary";
+import { isResendConfigured } from "@/lib/email";
 import { formatIstDateTime } from "@/lib/utils";
 import { LEAD_STATUS_LABELS } from "@/lib/validation";
 
@@ -15,6 +17,7 @@ export default async function AdminDashboardPage() {
     convertedLeads,
     recentLeads,
     recentAudit,
+    company,
   ] = await Promise.all([
     prisma.lead.count(),
     prisma.lead.count({ where: { status: "NEW" } }),
@@ -31,7 +34,23 @@ export default async function AdminDashboardPage() {
       orderBy: { createdAt: "desc" },
       take: 8,
     }),
+    prisma.companySettings.findUnique({
+      where: { id: "company_default" },
+      select: { salesEmail: true, companyEmail: true, canonicalBaseUrl: true },
+    }),
   ]);
+
+  const cloudinaryReady = isCloudinaryConfigured();
+  const resendKeySet = Boolean(process.env.RESEND_API_KEY?.trim());
+  const notificationRecipientReady = Boolean(
+    process.env.LEAD_NOTIFICATION_EMAIL?.trim() ||
+      company?.salesEmail?.trim() ||
+      company?.companyEmail?.trim(),
+  );
+  const resendFullyReady = isResendConfigured(
+    company?.salesEmail || company?.companyEmail || null,
+  );
+  const authSecretReady = Boolean(process.env.AUTH_SECRET?.trim().length);
 
   const metrics = [
     { label: "Total Leads", value: totalLeads, href: "/admin/leads" },
@@ -85,6 +104,46 @@ export default async function AdminDashboardPage() {
             <p className="mt-2 font-serif text-4xl text-[#EAE5DC]">{m.value}</p>
           </Link>
         ))}
+      </div>
+
+      {/* System Integration Status (Boolean status only — zero secret values exposed) */}
+      <div className="rounded-2xl border border-[#EAE5DC]/12 bg-[#090D12] p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EAE5DC]/10">
+          <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#83B8B0]">
+            Production Services Readiness
+          </p>
+          <Link href="/admin/company" className="text-xs text-[#D6C6B0] hover:underline">
+            Configure Email &amp; Canonical URL →
+          </Link>
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-xl border border-[#EAE5DC]/10 bg-[#151D27]/60 px-3.5 py-2.5">
+            <span className="text-[#A8B8C8]">PostgreSQL CRM / CMS</span>
+            <p className="mt-0.5 font-semibold text-[#83B8B0]">Connected</p>
+          </div>
+          <div className="rounded-xl border border-[#EAE5DC]/10 bg-[#151D27]/60 px-3.5 py-2.5">
+            <span className="text-[#A8B8C8]">Cloudinary Media Storage</span>
+            <p className={`mt-0.5 font-semibold ${cloudinaryReady ? "text-[#83B8B0]" : "text-amber-300"}`}>
+              {cloudinaryReady ? "Configured" : "Env Vars Missing"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#EAE5DC]/10 bg-[#151D27]/60 px-3.5 py-2.5">
+            <span className="text-[#A8B8C8]">Resend Lead Emails</span>
+            <p className={`mt-0.5 font-semibold ${resendFullyReady ? "text-[#83B8B0]" : "text-amber-300"}`}>
+              {resendFullyReady
+                ? "Ready"
+                : resendKeySet && !notificationRecipientReady
+                  ? "Missing Recipient Email"
+                  : "Missing RESEND_API_KEY"}
+            </p>
+          </div>
+          <div className="rounded-xl border border-[#EAE5DC]/10 bg-[#151D27]/60 px-3.5 py-2.5">
+            <span className="text-[#A8B8C8]">Auth Signing Secret</span>
+            <p className={`mt-0.5 font-semibold ${authSecretReady ? "text-[#83B8B0]" : "text-amber-300"}`}>
+              {authSecretReady ? "Configured" : "Set AUTH_SECRET"}
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Recent Enquiries + Recent Activity */}
