@@ -48,24 +48,45 @@ if (env.DATABASE_URL && env.DIRECT_URL) {
 console.log("[vercel-build] Generating Prisma Client...");
 run("npx prisma generate", env);
 
-if (
-  env.DATABASE_URL &&
-  env.ADMIN_SEED_EMAIL?.trim() &&
-  env.ADMIN_SEED_PASSWORD?.trim() &&
-  env.ADMIN_SEED_PASSWORD.trim().length >= 12
-) {
+if (env.DATABASE_URL) {
   const { PrismaClient } = await import("@prisma/client");
   const prisma = new PrismaClient({
     datasources: { db: { url: env.DATABASE_URL } },
   });
   try {
-    const existingAdminCount = await prisma.adminUser.count();
+    const [existingAdminCount, existingPlanCount, existingFeatureCount, existingPageCount] =
+      await Promise.all([
+        prisma.adminUser.count(),
+        prisma.pricingPlan.count(),
+        prisma.feature.count(),
+        prisma.websitePage.count(),
+      ]);
+
+    const existingCatalogCount = existingPlanCount + existingFeatureCount + existingPageCount;
+    const hasSeedEmail = Boolean(env.ADMIN_SEED_EMAIL?.trim());
+    const seedPasswordLen = env.ADMIN_SEED_PASSWORD?.trim().length ?? 0;
+
     if (existingAdminCount === 0) {
-      console.log("[vercel-build] Empty database detected — running initial seed...");
-      run("npx tsx prisma/seed.ts", env);
+      if (hasSeedEmail && seedPasswordLen >= 8) {
+        console.log("[vercel-build] Empty admin & catalog detected — running initial seed...");
+        run("npx tsx prisma/seed.ts", env);
+      } else {
+        console.warn(
+          `[vercel-build] ADMIN_SEED_EMAIL set=${hasSeedEmail}, ADMIN_SEED_PASSWORD len>=8=${seedPasswordLen >= 8} — skipping admin user seed.`,
+        );
+        if (existingCatalogCount === 0) {
+          console.log("[vercel-build] Empty CMS/pricing catalog detected — running catalog-only seed...");
+          run("npx tsx prisma/seed.ts --catalog-only", env);
+        }
+      }
+    } else if (existingCatalogCount === 0) {
+      console.log(
+        "[vercel-build] Existing admin user preserved; empty CMS/pricing catalog detected — running non-destructive catalog-only seed...",
+      );
+      run("npx tsx prisma/seed.ts --catalog-only", env);
     } else {
       console.log(
-        "[vercel-build] Existing database data detected — skipping automatic seed to preserve existing records.",
+        "[vercel-build] Existing admin and CMS/pricing data detected — skipping automatic seed to preserve existing records.",
       );
     }
   } finally {
