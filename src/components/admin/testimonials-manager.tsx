@@ -27,28 +27,33 @@ export function TestimonialsManager({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    const isNew = !editing.id;
-    const res = await fetch("/api/admin/testimonials", {
-      method: isNew ? "POST" : "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(editing),
-    });
-    const json = (await res.json()) as {
-      ok: boolean;
-      error?: string;
-      data?: AdminTestimonialDTO;
-    };
-    if (!res.ok || !json.ok || !json.data) {
-      setMsg(json.error ?? "Failed to save testimonial.");
-      return;
+    setMsg(null);
+    try {
+      const isNew = !editing.id;
+      const res = await fetch("/api/admin/testimonials", {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        data?: AdminTestimonialDTO;
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setMsg(json.error ?? "Failed to save testimonial.");
+        return;
+      }
+      setItems((prev) =>
+        isNew
+          ? [...prev, json.data!]
+          : prev.map((t) => (t.id === json.data!.id ? json.data! : t)),
+      );
+      setEditing(null);
+      setMsg("Saved genuine testimonial.");
+    } catch {
+      setMsg("Network error saving testimonial.");
     }
-    setItems((prev) =>
-      isNew
-        ? [...prev, json.data!]
-        : prev.map((t) => (t.id === json.data!.id ? json.data! : t)),
-    );
-    setEditing(null);
-    setMsg("Saved genuine testimonial.");
   }
 
   async function del(id: string) {

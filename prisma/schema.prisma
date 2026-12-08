@@ -3,10 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider          = "postgresql"
-  url               = env("DATABASE_URL")
-  directUrl         = env("DIRECT_URL")
-  shadowDatabaseUrl = env("SHADOW_DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum AdminRole {
@@ -135,6 +134,7 @@ model AdminSession {
   adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
 
   @@index([adminUserId, expiresAt])
+  @@index([expiresAt])
 }
 
 model PricingPlan {
@@ -325,24 +325,37 @@ model Testimonial {
 }
 
 model MediaAsset {
-  id           String        @id @default(cuid())
-  title        String
-  fileName     String
-  url          String        @unique
-  mimeType     String
-  sizeBytes    Int           @default(0)
-  width        Int?
-  height       Int?
-  altText      String
-  category     MediaCategory @default(SCREENSHOT)
-  isSystem     Boolean       @default(false)
-  uploadedById String?
-  createdAt    DateTime      @default(now())
-  updatedAt    DateTime      @updatedAt
+  id                 String        @id @default(cuid())
+  title              String
+  fileName           String
+  url                String        @unique
+  mimeType           String
+  sizeBytes          Int           @default(0)
+  width              Int?
+  height             Int?
+  altText            String
+  category           MediaCategory @default(SCREENSHOT)
+  storageProvider    String        @default("SYSTEM")
+  cloudinaryPublicId String?
+  resourceType       String?
+  isSystem           Boolean       @default(false)
+  uploadedById       String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
   uploadedBy AdminUser? @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
 
   @@index([category, createdAt])
+  @@index([storageProvider])
+}
+
+model RateLimitBucket {
+  key       String   @id
+  count     Int      @default(1)
+  resetAt   DateTime
+  updatedAt DateTime @updatedAt
+
+  @@index([resetAt])
 }
 
 model Lead {
@@ -376,6 +389,7 @@ model Lead {
 
   @@index([status, createdAt])
   @@index([source, createdAt])
+  @@index([createdAt])
   @@index([assignedToId])
   @@index([email])
 }
@@ -457,4 +471,5 @@ model AuditLog {
 
   @@index([entityType, createdAt])
   @@index([adminUserId, createdAt])
+  @@index([createdAt])
 }

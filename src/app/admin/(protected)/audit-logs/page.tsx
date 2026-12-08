@@ -1,5 +1,6 @@
 import React from "react";
 import { prisma } from "@/lib/db";
+import { formatIstDateTime } from "@/lib/utils";
 
 export default async function AdminAuditLogsPage() {
   const logs = await prisma.auditLog.findMany({
@@ -39,7 +40,7 @@ export default async function AdminAuditLogsPage() {
             <div className="text-left font-mono text-[10px] text-[#A8B8C8] sm:text-right">
               <p>{log.actorEmail}</p>
               <p>
-                {new Date(log.createdAt).toLocaleString()}
+                {formatIstDateTime(log.createdAt)}
                 {log.ipAddress ? ` · ${log.ipAddress}` : ""}
               </p>
             </div>

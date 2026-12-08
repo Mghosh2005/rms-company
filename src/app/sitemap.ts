@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { getPublicCompanySettings } from "@/lib/cms";
 
+export const dynamic = "force-dynamic";
+
 const PUBLIC_PATHS = [
   "/",
   "/features",

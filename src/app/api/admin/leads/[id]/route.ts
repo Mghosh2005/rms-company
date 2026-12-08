@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireAdminApiAuth } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { extractClientIp } from "@/lib/rate-limit";
-import { cleanOptionalText, leadUpdateSchema } from "@/lib/validation";
+import { cleanOptionalText, leadUpdateSchema, parseJsonBody } from "@/lib/validation";
 
 export async function PATCH(
   req: NextRequest,
@@ -21,8 +21,11 @@ export async function PATCH(
     return NextResponse.json({ ok: false, error: "Lead not found." }, { status: 404 });
   }
 
-  const body = await req.json();
-  const parsed = leadUpdateSchema.safeParse(body);
+  const bodyResult = await parseJsonBody(req);
+  if (!bodyResult.ok) {
+    return NextResponse.json({ ok: false, error: bodyResult.error }, { status: 400 });
+  }
+  const parsed = leadUpdateSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: parsed.error.issues[0]?.message || "Invalid update payload." },
@@ -31,6 +34,18 @@ export async function PATCH(
   }
 
   const input = parsed.data;
+  if (input.assignedToId) {
+    const advisor = await prisma.adminUser.findFirst({
+      where: { id: input.assignedToId, isActive: true },
+      select: { id: true },
+    });
+    if (!advisor) {
+      return NextResponse.json(
+        { ok: false, error: "Selected advisor does not exist or is inactive." },
+        { status: 400 },
+      );
+    }
+  }
   const activityLogs: Array<{ activityType: string; detail: string }> = [];
 
   if (input.status && input.status !== existing.status) {

@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import { prisma } from "@/lib/db";
+import { formatIstDateTime } from "@/lib/utils";
 import { LEAD_STATUS_LABELS } from "@/lib/validation";
 
 export default async function AdminDashboardPage() {
@@ -142,7 +143,7 @@ export default async function AdminDashboardPage() {
                 <p className="text-xs font-medium text-[#EAE5DC]">{log.summary}</p>
                 <p className="mt-1 font-mono text-[10px] text-[#A8B8C8]">
                   {log.actorEmail} · {log.action} ·{" "}
-                  {new Date(log.createdAt).toLocaleString()}
+                  {formatIstDateTime(log.createdAt)}
                 </p>
               </div>
             ))}

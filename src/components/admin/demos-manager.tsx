@@ -76,6 +76,8 @@ export function DemosManager({ initialDemos }: { initialDemos: DemoItemDTO[] }) 
         ),
       );
       setMessage(`Updated manual demo record for ${item.lead.businessName}.`);
+    } catch {
+      setMessage("Network error updating demo record.");
     } finally {
       setSavingId(null);
     }

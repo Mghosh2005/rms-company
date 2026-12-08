@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 const hasDb = Boolean(process.env.DATABASE_URL);
 
@@ -59,5 +60,21 @@ describe.skipIf(!hasDb)("Company CRM, CMS & Pricing database invariants", () => 
     expect(lead.demoRequest?.arrangementStatus).toBe("REQUESTED");
 
     await prisma.lead.delete({ where: { id: lead.id } });
+  });
+
+  it("enforces shared PostgreSQL RateLimitBucket across requests and cleans up cleanly", async () => {
+    const key = `vitest-ratelimit-${Date.now()}`;
+    const first = await checkRateLimit(key, 2, 60_000);
+    const second = await checkRateLimit(key, 2, 60_000);
+    const blocked = await checkRateLimit(key, 2, 60_000);
+
+    expect(first.allowed).toBe(true);
+    expect(second.allowed).toBe(true);
+    expect(blocked.allowed).toBe(false);
+    if (!blocked.allowed) {
+      expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(1);
+    }
+
+    await prisma.rateLimitBucket.delete({ where: { key } }).catch(() => {});
   });
 });

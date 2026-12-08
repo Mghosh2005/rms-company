@@ -80,6 +80,8 @@ export function FeaturesManager({
       }
       setEditing(null);
       setMsg(`Saved feature "${json.data.name}".`);
+    } catch {
+      setMsg("Network error saving feature.");
     } finally {
       setSaving(false);
     }

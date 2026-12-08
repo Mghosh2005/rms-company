@@ -269,6 +269,17 @@ export function cleanOptionalText(val: string | null | undefined): string | null
   return trimmed ? trimmed : null;
 }
 
+export async function parseJsonBody(
+  req: Request,
+): Promise<{ ok: true; data: unknown } | { ok: false; error: string }> {
+  try {
+    const data = await req.json();
+    return { ok: true, data };
+  } catch {
+    return { ok: false, error: "Invalid JSON request body." };
+  }
+}
+
 export function formatWhatsAppHref(rawNumber: string | null | undefined, message?: string | null): string | null {
   if (!rawNumber) return null;
   const digits = rawNumber.replace(/[^0-9]/g, "");

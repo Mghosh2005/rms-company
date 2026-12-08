@@ -50,6 +50,8 @@ export function PricingManager({ initialPlans }: { initialPlans: AdminPlanDTO[] 
       }
       setPlans((prev) => prev.map((p) => (p.id === plan.id ? json.data! : p)));
       setMessage(`Saved ${json.data.name} plan (CTA locked to "Contact RMS").`);
+    } catch {
+      setMessage("Network error saving pricing plan.");
     } finally {
       setSavingId(null);
     }

@@ -57,28 +57,33 @@ export function AddOnsManager({
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    const isNew = !editing.id;
-    const res = await fetch("/api/admin/addons", {
-      method: isNew ? "POST" : "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(editing),
-    });
-    const json = (await res.json()) as {
-      ok: boolean;
-      error?: string;
-      data?: AdminAddOnDTO;
-    };
-    if (!res.ok || !json.ok || !json.data) {
-      setMsg(json.error ?? "Failed to save add-on.");
-      return;
+    setMsg(null);
+    try {
+      const isNew = !editing.id;
+      const res = await fetch("/api/admin/addons", {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        data?: AdminAddOnDTO;
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setMsg(json.error ?? "Failed to save add-on.");
+        return;
+      }
+      if (isNew) {
+        setAddons((prev) => [...prev, json.data!]);
+      } else {
+        setAddons((prev) => prev.map((a) => (a.id === json.data!.id ? json.data! : a)));
+      }
+      setEditing(null);
+      setMsg(`Saved add-on "${json.data.name}".`);
+    } catch {
+      setMsg("Network error saving add-on.");
     }
-    if (isNew) {
-      setAddons((prev) => [...prev, json.data!]);
-    } else {
-      setAddons((prev) => prev.map((a) => (a.id === json.data!.id ? json.data! : a)));
-    }
-    setEditing(null);
-    setMsg(`Saved add-on "${json.data.name}".`);
   }
 
   async function del(id: string) {

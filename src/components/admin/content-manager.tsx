@@ -192,7 +192,11 @@ function SectionEditorCard({
               ? `Saved draft for "${section.title}". Use Preview Drafts to inspect.`
               : `Updated visibility for "${section.title}".`,
         );
+      } else {
+        onUpdated(section, json.error ?? `Failed to update "${section.title}".`);
       }
+    } catch {
+      onUpdated(section, `Network error updating "${section.title}".`);
     } finally {
       setBusy(false);
     }

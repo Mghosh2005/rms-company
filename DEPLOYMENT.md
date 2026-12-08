@@ -1,48 +1,50 @@
-# Deployment Guide — RMS Company Website
+# Production Deployment Guide — Neon PostgreSQL, Cloudinary, Resend & Vercel
 
-> **Isolation Rule:** Deploy this repository as its **own separate project and domain**. Never overwrite or deploy into the operational RMS SaaS app (`https://restaurant-management-system-one-kappa.vercel.app`) or push commits to `Das-R10/RestaurantManagementSystem`.
-
----
-
-## 1. Prerequisites
-
-1. **Separate Hosted PostgreSQL Database** (Neon, Supabase, or RDS):
-   - Provision a pooled runtime `DATABASE_URL` (with `?sslmode=require&pgbouncer=true&connection_limit=5`).
-   - Provision an unpooled direct `DIRECT_URL` (with `?sslmode=require`) for Prisma migrations.
-   - Keep this database completely separate from any restaurant tenant operational database.
-2. **Hosting Platform (Vercel / Node.js Container)** with automatic HTTPS / TLS.
+> **Isolation Rule:** Deploy `Mghosh2005/rms-company` as its **own separate Vercel project, Neon database, and domain**. Never overwrite or deploy into `https://restaurant-management-system-one-kappa.vercel.app` or push commits to `Das-R10/RestaurantManagementSystem`.
 
 ---
 
-## 2. Production Environment Variables
+## 1. Neon PostgreSQL Setup
 
-Configure these in your deployment environment before building (see [`ENV_REFERENCE.md`](./ENV_REFERENCE.md)):
-- `DATABASE_URL` (Required)
-- `DIRECT_URL` (Required)
-- `AUTH_SECRET` (Required — `openssl rand -hex 32`)
-- `NEXT_PUBLIC_SITE_URL` (Required once domain is finalized — e.g. `https://rms.yourdomain.com`)
-- `NEXT_PUBLIC_RMS_DEMO_URL` (Set to `https://restaurant-management-system-one-kappa.vercel.app`)
-- `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD` (Set strong initial credentials before running initial seed)
-- `LEAD_NOTIFICATION_WEBHOOK_URL` / `LEAD_NOTIFICATION_WEBHOOK_SECRET` (Optional webhook for instant sales alerts)
+1. Create a new Neon project (separate from any restaurant operational tenant DB).
+2. Copy both connection strings from the Neon dashboard:
+   - **Pooled connection string** -> set as `DATABASE_URL` with `?sslmode=require&pgbouncer=true&connection_limit=5`.
+   - **Direct connection string** -> set as `DIRECT_URL` with `?sslmode=require`.
+3. Do **not** run destructive reset commands (`prisma migrate reset` or `--force-reset`) against staging or production databases.
 
 ---
 
-## 3. Build & Migration Steps
+## 2. Cloudinary Setup (Persistent Media Storage)
 
-1. Set the Vercel / CI build command to:
+1. Sign in to Cloudinary and copy your **Cloud Name**, **API Key**, and **API Secret**.
+2. Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, and `CLOUDINARY_API_SECRET` in Vercel environment variables.
+3. Core product screenshots inside `/public/screenshots/` and branding marks inside `/public/branding/` remain read-only static assets (`storageProvider = SYSTEM`). New images/videos uploaded from `/admin/media` are persisted to folder `rms-company/media` on Cloudinary CDN and cleaned up on deletion.
+
+---
+
+## 3. Resend Setup (Transactional Sales Lead Notifications)
+
+1. Generate a **Resend API Key** (`RESEND_API_KEY`) and set the receiving sales inbox (`LEAD_NOTIFICATION_EMAIL`).
+2. For initial verification, Resend permits sending from `onboarding@resend.dev` to verified test recipients; before going live, verify your company domain inside Resend DNS settings (SPF / DKIM) and configure `RESEND_FROM_EMAIL` (e.g. `RMS Advisory <hello@yourdomain.com>`).
+3. Lead delivery errors in Resend never drop customer enquiries — every enquiry persists transactionally inside PostgreSQL first.
+
+---
+
+## 4. Vercel Deployment & Domain Configuration
+
+1. Generate a secure session signing secret:
    ```bash
-   npm run vercel-build
+   openssl rand -hex 32
    ```
-   (`prisma migrate deploy && prisma generate && next build`)
-2. Run initial seed **once** on a fresh database (never run destructive resets on live CRM data):
+   Set it as `AUTH_SECRET` in Vercel Project Settings (Production & Preview).
+2. Configure all environment variables from [ENV_REFERENCE.md](./ENV_REFERENCE.md) inside Vercel Project Settings.
+3. Verify build settings match [vercel.json](./vercel.json):
+   - **Build Command:** `npm run vercel-build` (`prisma migrate deploy && prisma generate && next build`)
+   - **Framework Preset:** Next.js (`Node.js 22.x` / `24.x`)
+4. Deploy to Vercel Preview / Production and confirm `GET https://<your-domain>/api/health` returns `{"ok":true,"database":"connected"}`.
+5. Run the initial production seed **once** against the Neon database with `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` exported securely in CLI:
    ```bash
    npx tsx prisma/seed.ts
    ```
-3. Sign in immediately at `https://<your-domain>/admin/login`, open `/admin/company`, and enter your verified company email, sales email, phone, WhatsApp number, office address, working hours, and canonical domain URL.
-4. Confirm `/sitemap.xml` and `/robots.txt` reflect your configured canonical domain and exclude `/admin/*`.
-
----
-
-## 4. Media Storage Note for Serverless Deployments
-
-Local uploads written to `/public/uploads/` work cleanly on persistent Node.js servers/containers. On ephemeral serverless platforms such as Vercel Functions, files written to local disk at runtime do not persist across deployments/instances; connect an object storage bucket (S3 / Cloudflare R2 / Vercel Blob) in `src/app/api/admin/media/route.ts` if admins will upload new assets directly in production.
+6. Sign in at `https://<your-domain>/admin/login` and configure verified contact details, social URLs, and canonical domain inside `/admin/company`.
+7. Add your custom domain inside **Vercel Project Settings → Domains**, point your apex `A` record (`76.76.21.21`) or `CNAME` (`cname.vercel-dns.com`) per Vercel DNS prompts, set `NEXT_PUBLIC_SITE_URL` + `CompanySettings.canonicalBaseUrl` to your HTTPS custom domain, and verify `/sitemap.xml`, `/robots.txt`, and `/admin` `X-Robots-Tag: noindex, nofollow`.

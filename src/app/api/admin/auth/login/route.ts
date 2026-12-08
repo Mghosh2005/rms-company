@@ -7,9 +7,11 @@ import {
   ADMIN_SESSION_COOKIE,
   getAdminCookieOptions,
   signAdminToken,
+  verifySameOriginRequest,
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { checkRateLimit, extractClientIp } from "@/lib/rate-limit";
+import { parseJsonBody } from "@/lib/validation";
 
 const loginSchema = z.object({
   email: z.string().trim().email("Valid email required"),
@@ -18,8 +20,17 @@ const loginSchema = z.object({
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const parsed = loginSchema.safeParse(body);
+    const originCheck = verifySameOriginRequest(req);
+    if (!originCheck.ok) {
+      return NextResponse.json({ ok: false, error: originCheck.error }, { status: originCheck.status });
+    }
+
+    const bodyResult = await parseJsonBody(req);
+    if (!bodyResult.ok) {
+      return NextResponse.json({ ok: false, error: bodyResult.error }, { status: 400 });
+    }
+
+    const parsed = loginSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
         { ok: false, error: "Invalid email or password format." },
@@ -29,7 +40,7 @@ export async function POST(req: NextRequest) {
 
     const email = parsed.data.email.toLowerCase();
     const ip = extractClientIp(req);
-    const limit = checkRateLimit(`admin-login:${ip}:${email}`, 15, 5 * 60_000);
+    const limit = await checkRateLimit(`admin-login:${ip}:${email}`, 15, 5 * 60_000);
     if (!limit.allowed) {
       return NextResponse.json(
         { ok: false, error: "Too many login attempts. Please wait before retrying." },
@@ -105,6 +116,9 @@ export async function POST(req: NextRequest) {
     return res;
   } catch (err) {
     console.error("Admin login error:", err);
-    return NextResponse.json({ ok: false, error: "Authentication error." }, { status: 500 });
+    return NextResponse.json(
+      { ok: false, error: "Authentication service error." },
+      { status: 500 },
+    );
   }
 }

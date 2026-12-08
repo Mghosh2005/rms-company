@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next";
 import { getPublicCompanySettings } from "@/lib/cms";
 
+export const dynamic = "force-dynamic";
+
 export default async function robots(): Promise<MetadataRoute.Robots> {
   const company = await getPublicCompanySettings();
   const baseUrl =

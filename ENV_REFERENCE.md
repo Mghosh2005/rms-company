@@ -2,13 +2,20 @@
 
 | Variable | Required | Scope | Description |
 | :--- | :--- | :--- | :--- |
-| `DATABASE_URL` | Yes | Server | Pooled PostgreSQL connection URL for Prisma Client runtime (`?sslmode=require&pgbouncer=true&connection_limit=5`). |
-| `DIRECT_URL` | Yes | Build / CLI | Direct unpooled PostgreSQL URL used by `prisma migrate deploy`. |
-| `SHADOW_DATABASE_URL` | Local dev only | CLI | Optional shadow database URL for `prisma migrate dev`. |
-| `AUTH_SECRET` | Yes (Prod) | Server | >= 16-char (32+ hex recommended) HMAC-SHA256 secret signing `rms_company_admin_session` cookies. Production throws if unset. |
-| `NEXT_PUBLIC_SITE_URL` | Recommended | Server & Client | Configurable canonical base URL used by `sitemap.ts`, `robots.ts`, and metadata fallback when `CompanySettings.canonicalBaseUrl` is empty. |
-| `NEXT_PUBLIC_RMS_DEMO_URL` | Recommended | Server & Client | Live deployed RMS SaaS product URL (`https://restaurant-management-system-one-kappa.vercel.app`). |
-| `LEAD_NOTIFICATION_WEBHOOK_URL` | Optional | Server | HTTPS webhook receiver notified asynchronously when a prospect submits an enquiry on `POST /api/leads`. |
-| `LEAD_NOTIFICATION_WEBHOOK_SECRET` | Optional | Server | Sent in `x-rms-webhook-secret` header on outgoing lead notifications. |
-| `ADMIN_SEED_EMAIL` | Seed only | CLI | Initial `SUPER_ADMIN` email created during `prisma/seed.ts`. Defaults to `admin@rms-company.local`. |
-| `ADMIN_SEED_PASSWORD` | Seed only | CLI | Initial `SUPER_ADMIN` password created during `prisma/seed.ts`. Defaults to `ChangeMeAdmin!2026`. |
+| `DATABASE_URL` | **Required** | Server | Pooled Neon PostgreSQL connection string for Prisma Client runtime (`?sslmode=require&pgbouncer=true&connection_limit=5`). |
+| `DIRECT_URL` | **Required** | Build / CLI | Direct unpooled Neon PostgreSQL connection string used by `prisma migrate deploy`. |
+| `AUTH_SECRET` | **Required (Prod)** | Server | At least 16 characters (`>= 32` random hex chars via `openssl rand -hex 32` recommended) signing `rms_company_admin_session` cookies with HMAC-SHA256. Production throws if unset. |
+| `NEXT_PUBLIC_SITE_URL` | Recommended | Server & Client | Canonical public site URL used by `sitemap.ts`, `robots.ts`, and metadata fallback when `CompanySettings.canonicalBaseUrl` is blank. |
+| `NEXT_PUBLIC_RMS_DEMO_URL` | Recommended | Server & Client | Verified deployed RMS product URL (`https://restaurant-management-system-one-kappa.vercel.app`). |
+| `CLOUDINARY_CLOUD_NAME` | **Required for Uploads** | Server | Cloudinary cloud name for persistent CDN image & video uploads. |
+| `CLOUDINARY_API_KEY` | **Required for Uploads** | Server | Cloudinary API key for server-side upload and deletion calls. |
+| `CLOUDINARY_API_SECRET` | **Required for Uploads** | Server | Cloudinary API secret (never exposed in frontend bundles). |
+| `RESEND_API_KEY` | **Required for Email** | Server | Resend API key for transactional sales lead and demo notification emails. |
+| `LEAD_NOTIFICATION_EMAIL` | **Required for Email** | Server | Business inbox email receiving lead and demo enquiries from `/api/leads` (falls back to `CompanySettings.salesEmail` / `companyEmail` if set). |
+| `RESEND_FROM_EMAIL` | Optional | Server | Verified sender address in Resend (defaults to `RMS Advisory <onboarding@resend.dev>` until custom domain verification completes). |
+| `ADMIN_SEED_EMAIL` | **Required for Seed** | CLI only | Initial `SUPER_ADMIN` email created during `npm run db:seed`. |
+| `ADMIN_SEED_PASSWORD` | **Required for Seed** | CLI only | Initial `SUPER_ADMIN` password (`>= 12` chars) hashed with `bcryptjs` during `npm run db:seed`. |
+| `SALES_ADMIN_SEED_EMAIL` | Optional (Seed) | CLI only | Optional secondary `ADMIN` advisor account created by `npm run db:seed` when paired with `SALES_ADMIN_SEED_PASSWORD`. |
+| `SALES_ADMIN_SEED_PASSWORD` | Optional (Seed) | CLI only | Password (`>= 12` chars) for optional secondary sales advisor seed account. |
+| `LEAD_NOTIFICATION_WEBHOOK_URL` | Optional | Server | Optional HTTPS webhook notified alongside Resend email on new enquiries. |
+| `LEAD_NOTIFICATION_WEBHOOK_SECRET` | Optional | Server | Sent in `x-rms-webhook-secret` header on outgoing webhook alerts. |

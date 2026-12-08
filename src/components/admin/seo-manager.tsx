@@ -74,8 +74,12 @@ function SeoRowCard({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft),
       });
-      const json = (await res.json()) as { ok: boolean; data?: SeoRowDTO };
-      if (json.ok && json.data) onSaved(json.data);
+      const json = (await res.json()) as { ok: boolean; error?: string; data?: SeoRowDTO };
+      if (json.ok && json.data) {
+        onSaved(json.data);
+      }
+    } catch {
+      // Non-fatal network error handled silently per row card
     } finally {
       setSaving(false);
     }

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireAdminApiAuth } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { extractClientIp } from "@/lib/rate-limit";
-import { cleanOptionalText, featureUpsertSchema } from "@/lib/validation";
+import { cleanOptionalText, featureUpsertSchema, parseJsonBody } from "@/lib/validation";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
@@ -19,8 +19,11 @@ export async function POST(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.ok) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
 
-  const body = await req.json();
-  const parsed = featureUpsertSchema.safeParse(body);
+  const bodyResult = await parseJsonBody(req);
+  if (!bodyResult.ok) {
+    return NextResponse.json({ ok: false, error: bodyResult.error }, { status: 400 });
+  }
+  const parsed = featureUpsertSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: parsed.error.issues[0]?.message || "Invalid feature payload." },
@@ -63,8 +66,11 @@ export async function PATCH(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.ok) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
 
-  const body = await req.json();
-  const parsed = featureUpsertSchema.safeParse(body);
+  const bodyResult = await parseJsonBody(req);
+  if (!bodyResult.ok) {
+    return NextResponse.json({ ok: false, error: bodyResult.error }, { status: 400 });
+  }
+  const parsed = featureUpsertSchema.safeParse(bodyResult.data);
   if (!parsed.success || !parsed.data.id) {
     return NextResponse.json(
       { ok: false, error: parsed.error?.issues[0]?.message || "Feature id and fields required." },

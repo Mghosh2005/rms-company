@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Plus, Save } from "lucide-react";
 import { AdminRole } from "@prisma/client";
+import { formatIstDateTime } from "@/lib/utils";
 
 export interface AdminUserDTO {
   id: string;
@@ -28,31 +29,36 @@ export function UsersManager({ initialUsers }: { initialUsers: AdminUserDTO[] })
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    const isNew = !editing.id;
-    const res = await fetch("/api/admin/users", {
-      method: isNew ? "POST" : "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...editing,
-        password: editing.password.trim() || undefined,
-      }),
-    });
-    const json = (await res.json()) as {
-      ok: boolean;
-      error?: string;
-      data?: AdminUserDTO;
-    };
-    if (!res.ok || !json.ok || !json.data) {
-      setMsg(json.error ?? "Failed to save admin user.");
-      return;
+    setMsg(null);
+    try {
+      const isNew = !editing.id;
+      const res = await fetch("/api/admin/users", {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...editing,
+          password: editing.password.trim() || undefined,
+        }),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        data?: AdminUserDTO;
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setMsg(json.error ?? "Failed to save admin user.");
+        return;
+      }
+      setUsers((prev) =>
+        isNew
+          ? [...prev, json.data!]
+          : prev.map((u) => (u.id === json.data!.id ? json.data! : u)),
+      );
+      setEditing(null);
+      setMsg(`Saved user ${json.data.email}.`);
+    } catch {
+      setMsg("Network error saving admin user.");
     }
-    setUsers((prev) =>
-      isNew
-        ? [...prev, json.data!]
-        : prev.map((u) => (u.id === json.data!.id ? json.data! : u)),
-    );
-    setEditing(null);
-    setMsg(`Saved user ${json.data.email}.`);
   }
 
   return (
@@ -190,7 +196,7 @@ export function UsersManager({ initialUsers }: { initialUsers: AdminUserDTO[] })
               <p className="text-xs text-[#A8B8C8]">
                 {u.email}
                 {u.lastLoginAt
-                  ? ` · Last login ${new Date(u.lastLoginAt).toLocaleString()}`
+                  ? ` · Last login ${formatIstDateTime(u.lastLoginAt)}`
                   : " · Never signed in"}
               </p>
             </div>

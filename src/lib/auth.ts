@@ -23,23 +23,37 @@ export interface VerifiedAdminContext {
   role: AdminRole;
 }
 
+const globalForAuth = globalThis as unknown as {
+  __rmsDevFallbackSecret?: string;
+};
+
 function getAuthSecret(): string {
   const secret = process.env.AUTH_SECRET?.trim();
   if (secret && secret.length >= 16) {
     return secret;
   }
   if (process.env.NODE_ENV === "production") {
-    throw new Error("AUTH_SECRET environment variable must be at least 16 characters in production.");
+    throw new Error(
+      "AUTH_SECRET environment variable must be configured (>= 16 characters; 32+ recommended) in production.",
+    );
   }
-  return "rms-company-dev-secret-2026-change-before-production";
+  if (!globalForAuth.__rmsDevFallbackSecret) {
+    globalForAuth.__rmsDevFallbackSecret = crypto.randomBytes(32).toString("hex");
+  }
+  return globalForAuth.__rmsDevFallbackSecret;
 }
 
 export function getAdminCookieOptions(req?: Request, maxAgeSeconds = 60 * 60 * 24 * 7) {
   const forwardedProto = req?.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const host = req?.headers.get("x-forwarded-host") || req?.headers.get("host") || "";
+  const isLocalHttp =
+    /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host) && forwardedProto !== "https";
+
   const isHttps =
     forwardedProto === "https" ||
     Boolean(req?.url.startsWith("https://")) ||
-    process.env.VERCEL === "1";
+    process.env.VERCEL === "1" ||
+    (process.env.NODE_ENV === "production" && !isLocalHttp);
 
   return {
     httpOnly: true,
@@ -50,7 +64,48 @@ export function getAdminCookieOptions(req?: Request, maxAgeSeconds = 60 * 60 * 2
   };
 }
 
-export function signAdminToken(payload: Omit<AdminTokenPayload, "exp">, ttlHours = 24 * 7): string {
+export function verifySameOriginRequest(
+  req: Request,
+): { ok: true } | { ok: false; status: number; error: string } {
+  const method = req.method.toUpperCase();
+  if (["GET", "HEAD", "OPTIONS"].includes(method)) {
+    return { ok: true };
+  }
+
+  const fetchSite = req.headers.get("sec-fetch-site")?.toLowerCase();
+  if (fetchSite === "cross-site") {
+    return { ok: false, status: 403, error: "Cross-site state mutation rejected." };
+  }
+
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  const origin = req.headers.get("origin");
+  const referer = req.headers.get("referer");
+
+  if (origin && host) {
+    try {
+      if (new URL(origin).host !== host) {
+        return { ok: false, status: 403, error: "Cross-origin request rejected." };
+      }
+    } catch {
+      return { ok: false, status: 403, error: "Invalid request origin." };
+    }
+  } else if (!origin && referer && host) {
+    try {
+      if (new URL(referer).host !== host) {
+        return { ok: false, status: 403, error: "Cross-origin referer rejected." };
+      }
+    } catch {
+      return { ok: false, status: 403, error: "Invalid request referer." };
+    }
+  }
+
+  return { ok: true };
+}
+
+export function signAdminToken(
+  payload: Omit<AdminTokenPayload, "exp">,
+  ttlHours = 24 * 7,
+): string {
   const fullPayload: AdminTokenPayload = {
     ...payload,
     exp: Date.now() + ttlHours * 60 * 60 * 1000,
@@ -82,7 +137,9 @@ export function verifyAdminToken(rawToken: string | undefined): AdminTokenPayloa
   }
 
   try {
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as AdminTokenPayload;
+    const parsed = JSON.parse(
+      Buffer.from(encoded, "base64url").toString("utf8"),
+    ) as AdminTokenPayload;
     if (!parsed.userId || !parsed.sessionId || !parsed.tokenId || parsed.exp < Date.now()) {
       return null;
     }
@@ -126,7 +183,9 @@ export async function resolveVerifiedAdminSession(): Promise<VerifiedAdminContex
   };
 }
 
-export async function requireAdminPageAuth(allowedRoles?: AdminRole[]): Promise<VerifiedAdminContext> {
+export async function requireAdminPageAuth(
+  allowedRoles?: AdminRole[],
+): Promise<VerifiedAdminContext> {
   const ctx = await resolveVerifiedAdminSession();
   if (!ctx) {
     redirect("/admin/login");
@@ -144,21 +203,9 @@ export async function requireAdminApiAuth(
   | { ok: true; ctx: VerifiedAdminContext }
   | { ok: false; status: number; error: string }
 > {
-  // Basic same-origin CSRF verification for state-changing requests
-  const method = req.method.toUpperCase();
-  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
-    const origin = req.headers.get("origin");
-    const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
-    if (origin && host) {
-      try {
-        const originHost = new URL(origin).host;
-        if (originHost !== host) {
-          return { ok: false, status: 403, error: "Cross-origin request rejected." };
-        }
-      } catch {
-        return { ok: false, status: 403, error: "Invalid request origin." };
-      }
-    }
+  const originCheck = verifySameOriginRequest(req);
+  if (!originCheck.ok) {
+    return originCheck;
   }
 
   const ctx = await resolveVerifiedAdminSession();

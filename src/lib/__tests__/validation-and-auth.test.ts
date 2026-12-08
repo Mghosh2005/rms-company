@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { signAdminToken, verifyAdminToken } from "@/lib/auth";
+import { signAdminToken, verifyAdminToken, verifySameOriginRequest } from "@/lib/auth";
+import { hasValidMediaMagicBytes, isCloudinaryConfigured } from "@/lib/cloudinary";
+import { isResendConfigured, sendLeadNotificationEmail } from "@/lib/email";
 import { AdminRole } from "@prisma/client";
 import {
   companySettingsSchema,
@@ -98,5 +100,98 @@ describe("Public enquiry & pricing validation rules", () => {
       features: [],
     });
     expect(badPlan.success).toBe(false);
+  });
+});
+
+describe("CSRF origin verification, Cloudinary validation, and Resend resilience", () => {
+  it("blocks cross-origin and Sec-Fetch-Site cross-site mutations while allowing matching origin", () => {
+    const safeGet = new Request("https://rms.example.com/api/admin/leads", { method: "GET" });
+    expect(verifySameOriginRequest(safeGet).ok).toBe(true);
+
+    const sameOriginPost = new Request("https://rms.example.com/api/admin/pricing", {
+      method: "POST",
+      headers: {
+        host: "rms.example.com",
+        origin: "https://rms.example.com",
+        "sec-fetch-site": "same-origin",
+      },
+    });
+    expect(verifySameOriginRequest(sameOriginPost).ok).toBe(true);
+
+    const badOriginPost = new Request("https://rms.example.com/api/admin/pricing", {
+      method: "POST",
+      headers: {
+        host: "rms.example.com",
+        origin: "https://evil.example.net",
+      },
+    });
+    expect(verifySameOriginRequest(badOriginPost).ok).toBe(false);
+
+    const crossSiteFetch = new Request("https://rms.example.com/api/admin/pricing", {
+      method: "DELETE",
+      headers: {
+        host: "rms.example.com",
+        "sec-fetch-site": "cross-site",
+      },
+    });
+    expect(verifySameOriginRequest(crossSiteFetch).ok).toBe(false);
+  });
+
+  it("validates image/video magic bytes and rejects spoofed binaries", () => {
+    const validPng = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 1]);
+    const validJpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    const validWebp = Buffer.from("RIFF1234WEBP");
+    const validMp4 = Buffer.from([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
+    const spoofedHtml = Buffer.from("<script>alert(1)</script>");
+
+    expect(hasValidMediaMagicBytes(validPng, "image/png")).toBe(true);
+    expect(hasValidMediaMagicBytes(validJpg, "image/jpeg")).toBe(true);
+    expect(hasValidMediaMagicBytes(validWebp, "image/webp")).toBe(true);
+    expect(hasValidMediaMagicBytes(validMp4, "video/mp4")).toBe(true);
+    expect(hasValidMediaMagicBytes(spoofedHtml, "image/png")).toBe(false);
+    expect(hasValidMediaMagicBytes(spoofedHtml, "video/mp4")).toBe(false);
+  });
+
+  it("detects unconfigured Cloudinary and Resend safely without losing leads", async () => {
+    const prevCloud = process.env.CLOUDINARY_CLOUD_NAME;
+    const prevKey = process.env.CLOUDINARY_API_KEY;
+    const prevSec = process.env.CLOUDINARY_API_SECRET;
+    delete process.env.CLOUDINARY_CLOUD_NAME;
+    delete process.env.CLOUDINARY_API_KEY;
+    delete process.env.CLOUDINARY_API_SECRET;
+    expect(isCloudinaryConfigured()).toBe(false);
+
+    if (prevCloud !== undefined) process.env.CLOUDINARY_CLOUD_NAME = prevCloud;
+    if (prevKey !== undefined) process.env.CLOUDINARY_API_KEY = prevKey;
+    if (prevSec !== undefined) process.env.CLOUDINARY_API_SECRET = prevSec;
+
+    const prevResend = process.env.RESEND_API_KEY;
+    const prevLeadEmail = process.env.LEAD_NOTIFICATION_EMAIL;
+    delete process.env.RESEND_API_KEY;
+    delete process.env.LEAD_NOTIFICATION_EMAIL;
+
+    expect(isResendConfigured(null)).toBe(false);
+    const outcome = await sendLeadNotificationEmail({
+      referenceCode: "RMS-2026-TEST01",
+      contactPerson: "Ananya Roy",
+      businessName: "Test Kitchen",
+      email: "ananya@test.example",
+      phone: "+91 98000 12345",
+      businessType: "RESTAURANT",
+      outletsCount: 1,
+      interestedPlanName: "Pro",
+      interestedFeatures: ["POS & Billing"],
+      preferredContactMethod: "EMAIL",
+      preferredTimeframe: null,
+      message: "Checking Resend graceful skip.",
+      source: "CONTACT",
+      enquiryType: "GENERAL",
+      isDemoEnquiry: false,
+    });
+    expect(outcome.sent).toBe(false);
+    expect(outcome.skipped).toBe(true);
+
+    if (prevResend !== undefined) process.env.RESEND_API_KEY = prevResend;
+    if (prevLeadEmail !== undefined) process.env.LEAD_NOTIFICATION_EMAIL = prevLeadEmail;
   });
 });

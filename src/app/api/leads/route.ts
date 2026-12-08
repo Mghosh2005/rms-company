@@ -2,8 +2,9 @@ import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { DemoRequestStatus, EnquiryType, LeadSource } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { sendLeadNotificationEmail } from "@/lib/email";
 import { checkRateLimit, extractClientIp } from "@/lib/rate-limit";
-import { cleanOptionalText, publicLeadSchema } from "@/lib/validation";
+import { cleanOptionalText, parseJsonBody, publicLeadSchema } from "@/lib/validation";
 
 async function dispatchOptionalSalesNotification(lead: {
   referenceCode: string;
@@ -46,7 +47,7 @@ async function dispatchOptionalSalesNotification(lead: {
 export async function POST(req: NextRequest) {
   try {
     const ip = extractClientIp(req);
-    const limit = checkRateLimit(`public-lead:${ip}`, 10, 15 * 60_000);
+    const limit = await checkRateLimit(`public-lead:${ip}`, 10, 15 * 60_000);
     if (!limit.allowed) {
       return NextResponse.json(
         {
@@ -57,8 +58,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const json = await req.json();
-    const parsed = publicLeadSchema.safeParse(json);
+    const bodyResult = await parseJsonBody(req);
+    if (!bodyResult.ok) {
+      return NextResponse.json({ ok: false, error: bodyResult.error }, { status: 400 });
+    }
+
+    const parsed = publicLeadSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -93,63 +98,112 @@ export async function POST(req: NextRequest) {
     const isDemoEnquiry =
       data.enquiryType === EnquiryType.PRODUCT_DEMO || data.source === LeadSource.DEMO;
 
-    const lead = await prisma.$transaction(async (tx) => {
-      const created = await tx.lead.create({
-        data: {
-          referenceCode,
-          contactPerson: data.contactPerson,
-          businessName: data.businessName,
-          email: data.email.toLowerCase(),
-          phone: data.phone,
-          businessType: data.businessType,
-          outletsCount: data.outletsCount,
-          interestedPlanId: matchedPlanId,
-          interestedPlanName: resolvedPlanName,
-          interestedFeatures: data.interestedFeatures,
-          preferredContactMethod: data.preferredContactMethod,
-          message: cleanOptionalText(data.message),
-          source: data.source,
-          enquiryType: data.enquiryType,
-          contextSummary: cleanOptionalText(data.contextSummary),
-          activities: {
-            create: {
-              actorName: data.contactPerson,
-              activityType: "ENQUIRY_RECEIVED",
-              detail: isDemoEnquiry
-                ? `Submitted product demo enquiry via ${data.source} (${data.preferredContactMethod}). Awaiting manual RMS outreach.`
-                : `Submitted direct enquiry via ${data.source} (${data.preferredContactMethod}).`,
+    const cleanMessage = cleanOptionalText(data.message);
+    const cleanTimeframe = cleanOptionalText(data.preferredTimeframe);
+
+    const [lead, company] = await Promise.all([
+      prisma.$transaction(async (tx) => {
+        const created = await tx.lead.create({
+          data: {
+            referenceCode,
+            contactPerson: data.contactPerson,
+            businessName: data.businessName,
+            email: data.email.toLowerCase(),
+            phone: data.phone,
+            businessType: data.businessType,
+            outletsCount: data.outletsCount,
+            interestedPlanId: matchedPlanId,
+            interestedPlanName: resolvedPlanName,
+            interestedFeatures: data.interestedFeatures,
+            preferredContactMethod: data.preferredContactMethod,
+            message: cleanMessage,
+            source: data.source,
+            enquiryType: data.enquiryType,
+            contextSummary: cleanOptionalText(data.contextSummary),
+            activities: {
+              create: {
+                actorName: data.contactPerson,
+                activityType: "ENQUIRY_RECEIVED",
+                detail: isDemoEnquiry
+                  ? `Submitted product demo enquiry via ${data.source} (${data.preferredContactMethod}). Awaiting manual RMS outreach.`
+                  : `Submitted direct enquiry via ${data.source} (${data.preferredContactMethod}).`,
+              },
             },
           },
-        },
-      });
-
-      if (isDemoEnquiry) {
-        await tx.demoBooking.create({
-          data: {
-            leadId: created.id,
-            requestedChannel: data.preferredContactMethod,
-            preferredTimeframe: cleanOptionalText(data.preferredTimeframe),
-            notes: cleanOptionalText(data.message),
-            arrangementStatus: DemoRequestStatus.REQUESTED,
-          },
         });
-      }
 
-      return created;
-    });
+        if (isDemoEnquiry) {
+          await tx.demoBooking.create({
+            data: {
+              leadId: created.id,
+              requestedChannel: data.preferredContactMethod,
+              preferredTimeframe: cleanTimeframe,
+              notes: cleanMessage,
+              arrangementStatus: DemoRequestStatus.REQUESTED,
+            },
+          });
+        }
 
-    await dispatchOptionalSalesNotification({
-      referenceCode: lead.referenceCode,
-      contactPerson: lead.contactPerson,
-      businessName: lead.businessName,
-      email: lead.email,
-      phone: lead.phone,
-      businessType: lead.businessType,
-      outletsCount: lead.outletsCount,
-      interestedPlanName: lead.interestedPlanName,
-      source: lead.source,
-      enquiryType: lead.enquiryType,
-    });
+        return created;
+      }),
+      prisma.companySettings.findUnique({
+        where: { id: "company_default" },
+        select: { salesEmail: true, companyEmail: true },
+      }),
+    ]);
+
+    // Non-blocking sales email (Resend) + optional webhook: failure NEVER drops a persisted lead.
+    const [emailOutcome] = await Promise.all([
+      sendLeadNotificationEmail(
+        {
+          referenceCode: lead.referenceCode,
+          contactPerson: lead.contactPerson,
+          businessName: lead.businessName,
+          email: lead.email,
+          phone: lead.phone,
+          businessType: lead.businessType,
+          outletsCount: lead.outletsCount,
+          interestedPlanName: lead.interestedPlanName,
+          interestedFeatures: lead.interestedFeatures,
+          preferredContactMethod: lead.preferredContactMethod,
+          preferredTimeframe: cleanTimeframe,
+          message: cleanMessage,
+          source: lead.source,
+          enquiryType: lead.enquiryType,
+          isDemoEnquiry,
+        },
+        company?.salesEmail || company?.companyEmail || null,
+      ),
+      dispatchOptionalSalesNotification({
+        referenceCode: lead.referenceCode,
+        contactPerson: lead.contactPerson,
+        businessName: lead.businessName,
+        email: lead.email,
+        phone: lead.phone,
+        businessType: lead.businessType,
+        outletsCount: lead.outletsCount,
+        interestedPlanName: lead.interestedPlanName,
+        source: lead.source,
+        enquiryType: lead.enquiryType,
+      }),
+    ]);
+
+    if (!emailOutcome.skipped) {
+      await prisma.leadActivity
+        .create({
+          data: {
+            leadId: lead.id,
+            actorName: "System Notifier",
+            activityType: emailOutcome.sent
+              ? "EMAIL_NOTIFICATION_SENT"
+              : "EMAIL_NOTIFICATION_FAILED",
+            detail: emailOutcome.sent
+              ? `Delivered Resend notification email (${emailOutcome.messageId || "ok"}).`
+              : `Email delivery warning (lead preserved): ${emailOutcome.reason || "error"}`,
+          },
+        })
+        .catch(() => {});
+    }
 
     return NextResponse.json(
       {

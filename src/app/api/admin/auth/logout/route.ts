@@ -4,11 +4,17 @@ import {
   ADMIN_SESSION_COOKIE,
   getAdminCookieOptions,
   resolveVerifiedAdminSession,
+  verifySameOriginRequest,
 } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { extractClientIp } from "@/lib/rate-limit";
 
 export async function POST(req: NextRequest) {
+  const originCheck = verifySameOriginRequest(req);
+  if (!originCheck.ok) {
+    return NextResponse.json({ ok: false, error: originCheck.error }, { status: originCheck.status });
+  }
+
   const ctx = await resolveVerifiedAdminSession();
   if (ctx) {
     await prisma.adminSession

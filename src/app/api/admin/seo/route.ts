@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireAdminApiAuth } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { extractClientIp } from "@/lib/rate-limit";
-import { cleanOptionalText, seoUpsertSchema } from "@/lib/validation";
+import { cleanOptionalText, parseJsonBody, seoUpsertSchema } from "@/lib/validation";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
@@ -17,8 +17,11 @@ export async function PUT(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.ok) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
 
-  const body = await req.json();
-  const parsed = seoUpsertSchema.safeParse(body);
+  const bodyResult = await parseJsonBody(req);
+  if (!bodyResult.ok) {
+    return NextResponse.json({ ok: false, error: bodyResult.error }, { status: 400 });
+  }
+  const parsed = seoUpsertSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: parsed.error.issues[0]?.message || "Invalid SEO payload." },

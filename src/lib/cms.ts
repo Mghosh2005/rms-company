@@ -197,6 +197,12 @@ export async function buildPageMetadata(pageSlug: string, fallbackPath: string):
       type: "website",
       images: seo?.ogImageUrl ? [{ url: seo.ogImageUrl }] : undefined,
     },
+    twitter: {
+      card: "summary_large_image",
+      title: seo?.ogTitle || title,
+      description: seo?.ogDescription || description,
+      images: seo?.ogImageUrl ? [seo.ogImageUrl] : undefined,
+    },
     robots: {
       index: seo?.robotsIndex ?? true,
       follow: seo?.robotsFollow ?? true,

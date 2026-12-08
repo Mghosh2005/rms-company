@@ -4,7 +4,7 @@ import { requireAdminApiAuth } from "@/lib/auth";
 import { writeAuditLog } from "@/lib/audit";
 import { extractClientIp } from "@/lib/rate-limit";
 import { getPublicCompanySettings } from "@/lib/cms";
-import { cleanOptionalText, companySettingsSchema } from "@/lib/validation";
+import { cleanOptionalText, companySettingsSchema, parseJsonBody } from "@/lib/validation";
 
 export async function GET(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
@@ -18,8 +18,11 @@ export async function PUT(req: NextRequest) {
   const auth = await requireAdminApiAuth(req);
   if (!auth.ok) return NextResponse.json({ ok: false, error: auth.error }, { status: auth.status });
 
-  const body = await req.json();
-  const parsed = companySettingsSchema.safeParse(body);
+  const bodyResult = await parseJsonBody(req);
+  if (!bodyResult.ok) {
+    return NextResponse.json({ ok: false, error: bodyResult.error }, { status: 400 });
+  }
+  const parsed = companySettingsSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, error: parsed.error.issues[0]?.message || "Invalid company settings." },

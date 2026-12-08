@@ -25,12 +25,23 @@ try {
 const prisma = new PrismaClient();
 
 export async function runCompanySeed() {
-  const adminEmail = (process.env.ADMIN_SEED_EMAIL || "admin@rms-company.local").toLowerCase();
-  const adminPassword = process.env.ADMIN_SEED_PASSWORD || "ChangeMeAdmin!2026";
-  const passwordHash = await bcrypt.hash(adminPassword, 12);
-  const salesHash = await bcrypt.hash("SalesDesk!2026", 12);
+  const adminEmail = process.env.ADMIN_SEED_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_SEED_PASSWORD?.trim();
 
-  // 1. Seed Admin Users
+  if (!adminEmail || !adminPassword) {
+    throw new Error(
+      "ADMIN_SEED_EMAIL and ADMIN_SEED_PASSWORD must be configured in your environment before seeding.",
+    );
+  }
+  if (adminPassword.length < 12) {
+    throw new Error(
+      "ADMIN_SEED_PASSWORD must be at least 12 characters long for production security.",
+    );
+  }
+
+  const passwordHash = await bcrypt.hash(adminPassword, 12);
+
+  // 1. Seed Admin Users strictly from environment variables (no hardcoded passwords)
   const superAdmin = await prisma.adminUser.upsert({
     where: { email: adminEmail },
     update: {},
@@ -43,17 +54,28 @@ export async function runCompanySeed() {
     },
   });
 
-  const salesAdmin = await prisma.adminUser.upsert({
-    where: { email: "sales@rms-company.local" },
-    update: {},
-    create: {
-      email: "sales@rms-company.local",
-      name: "RMS Solutions Advisor",
-      passwordHash: salesHash,
-      role: AdminRole.ADMIN,
-      isActive: true,
-    },
-  });
+  const salesEmail = process.env.SALES_ADMIN_SEED_EMAIL?.trim().toLowerCase();
+  const salesPassword = process.env.SALES_ADMIN_SEED_PASSWORD?.trim();
+  let salesAdminId: string | null = null;
+
+  if (salesEmail && salesPassword) {
+    if (salesPassword.length < 12) {
+      throw new Error("SALES_ADMIN_SEED_PASSWORD must be at least 12 characters long.");
+    }
+    const salesHash = await bcrypt.hash(salesPassword, 12);
+    const salesAdmin = await prisma.adminUser.upsert({
+      where: { email: salesEmail },
+      update: {},
+      create: {
+        email: salesEmail,
+        name: "RMS Solutions Advisor",
+        passwordHash: salesHash,
+        role: AdminRole.ADMIN,
+        isActive: true,
+      },
+    });
+    salesAdminId = salesAdmin.id;
+  }
 
   // 2. Seed Company Settings (Strict rule: NO invented emails, phones, addresses, or social URLs)
   await prisma.companySettings.upsert({
@@ -815,7 +837,7 @@ export async function runCompanySeed() {
   for (const m of mediaData) {
     await prisma.mediaAsset.upsert({
       where: { url: m.url },
-      update: {},
+      update: { storageProvider: "SYSTEM", resourceType: "image" },
       create: {
         title: m.title,
         fileName: m.fileName,
@@ -823,6 +845,8 @@ export async function runCompanySeed() {
         mimeType: m.mimeType,
         altText: m.altText,
         category: m.category,
+        storageProvider: "SYSTEM",
+        resourceType: "image",
         isSystem: true,
         uploadedById: superAdmin.id,
       },
@@ -1185,7 +1209,7 @@ export async function runCompanySeed() {
         summary: "Initialized RMS company website catalog, CMS pages, pricing packages, and SEO defaults.",
         metadataJson: {
           seededBy: "prisma/seed.ts",
-          salesAdvisorId: salesAdmin.id,
+          salesAdvisorProvisioned: Boolean(salesAdminId),
           leadsCount: 0,
         },
       },
@@ -1202,7 +1226,7 @@ export async function runCompanySeed() {
 
   console.log("RMS company website seed complete:", {
     superAdmin: superAdmin.email,
-    salesAdmin: salesAdmin.email,
+    salesAdminProvisioned: Boolean(salesAdminId),
     plans: plansData.length,
     features: featuresData.length,
     addOns: addOnsData.length,

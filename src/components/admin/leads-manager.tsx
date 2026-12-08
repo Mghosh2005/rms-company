@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { Download, Search, StickyNote } from "lucide-react";
+import { formatIstDate, formatIstDateTime } from "@/lib/utils";
 import type {
   BusinessType,
   ContactMethod,
@@ -109,6 +110,8 @@ export function LeadsManager({
       }
       setLeads((prev) => prev.map((l) => (l.id === leadId ? json.data! : l)));
       setFeedback(message);
+    } catch {
+      setFeedback("Network error saving lead update. Please retry.");
     } finally {
       setSaving(false);
     }
@@ -239,7 +242,7 @@ export function LeadsManager({
                   <p className="mt-2 font-mono text-[10px] text-[#A8B8C8]/80">
                     {lead.referenceCode} · {lead.source} ·{" "}
                     {lead.interestedPlanName || lead.enquiryType} ·{" "}
-                    {new Date(lead.createdAt).toLocaleDateString()}
+                    {formatIstDate(lead.createdAt)}
                   </p>
                 </button>
               );
@@ -471,7 +474,7 @@ export function LeadsManager({
                         >
                           <p className="text-[#EAE5DC]">{n.body}</p>
                           <p className="mt-1 font-mono text-[10px] text-[#A8B8C8]">
-                            {n.authorName} · {new Date(n.createdAt).toLocaleString()}
+                            {n.authorName} · {formatIstDateTime(n.createdAt)}
                           </p>
                         </div>
                       ))
@@ -491,7 +494,7 @@ export function LeadsManager({
                       >
                         <p className="text-[#EAE5DC]">{a.detail}</p>
                         <p className="mt-1 font-mono text-[10px] text-[#A8B8C8]">
-                          {a.actorName} · {new Date(a.createdAt).toLocaleString()}
+                          {a.actorName} · {formatIstDateTime(a.createdAt)}
                         </p>
                       </div>
                     ))}

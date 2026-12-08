@@ -59,6 +59,8 @@ export function CompanySettingsManager({
       }
       setForm(json.data);
       setMsg("Saved company settings. Public contact channels & footer updated.");
+    } catch {
+      setMsg("Network error saving company settings. Please retry.");
     } finally {
       setSaving(false);
     }

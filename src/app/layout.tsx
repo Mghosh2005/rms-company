@@ -36,10 +36,30 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const siteUrlRaw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+const defaultMetadataBase =
+  siteUrlRaw && /^https?:\/\/.+/i.test(siteUrlRaw)
+    ? new URL(siteUrlRaw)
+    : new URL("http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: defaultMetadataBase,
   title: "RMS — The Intelligence Behind Every Great Service",
   description:
     "An intelligent operating platform connecting every part of your food business — from the first customer interaction to the final business insight.",
+  openGraph: {
+    title: "RMS — The Intelligence Behind Every Great Service",
+    description:
+      "An intelligent operating platform connecting every part of your food business — from the first customer interaction to the final business insight.",
+    type: "website",
+    siteName: "RMS",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "RMS — The Intelligence Behind Every Great Service",
+    description:
+      "An intelligent operating platform connecting every part of your food business — from the first customer interaction to the final business insight.",
+  },
   icons: {
     icon: "/branding/rms-icon-192.png",
     apple: "/branding/rms-icon-192.png",

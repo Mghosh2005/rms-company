@@ -18,8 +18,9 @@ RMS operates strictly on a **direct consultative sales model**:
 
 - **Framework**: Next.js 16 (App Router, Turbopack, TypeScript `strict: true`)
 - **Styling & Motion**: Tailwind CSS v4, `Instrument Serif`, `Cormorant Garamond`, `Manrope`, `JetBrains Mono`, GSAP (`ScrollTrigger`), Lenis smooth scroll (`prefers-reduced-motion` compliant), Lucide icons
-- **Database & ORM**: PostgreSQL + Prisma ORM (`prisma/schema.prisma`, SQL migrations, idempotent seed)
-- **Authentication & Security**: Server-verified `AdminSession` table + HMAC-SHA256 signed `HttpOnly` cookies, `bcryptjs` hashing, `SUPER_ADMIN` / `ADMIN` RBAC, Zod validation, rate limiting, same-origin CSRF checks, magic-byte upload validation, and `AuditLog` tracking
+- **Database & ORM**: Neon/PostgreSQL + Prisma ORM (`prisma/schema.prisma`, SQL migrations, env-configured seed)
+- **Media Storage & Email**: Cloudinary CDN server-side upload/delete SDK (`src/lib/cloudinary.ts`) + Resend transactional sales notifications (`src/lib/email.ts`)
+- **Authentication & Security**: Server-verified `AdminSession` table + HMAC-SHA256 signed `HttpOnly` cookies, `bcryptjs` hashing, `SUPER_ADMIN` / `ADMIN` RBAC, Zod validation, shared PostgreSQL rate limiting (`RateLimitBucket`), same-origin/CSRF checks, magic-byte upload validation, HTTP security headers, and `AuditLog` tracking
 - **Testing**: Vitest + Playwright visual/E2E verification across 320px–1920px viewports
 
 ---
@@ -63,7 +64,7 @@ RMS operates strictly on a **direct consultative sales model**:
    ```
 
 2. **Provision PostgreSQL & environment variables:**
-   Copy `.env.example` to `.env` and set `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET` (>= 16 chars), `NEXT_PUBLIC_SITE_URL`, and `NEXT_PUBLIC_RMS_DEMO_URL`.
+   Copy `.env.example` to `.env` and configure `DATABASE_URL`, `DIRECT_URL`, `AUTH_SECRET` (>= 32 hex chars), `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD` (>= 12 chars), `CLOUDINARY_*`, `RESEND_API_KEY`, and `LEAD_NOTIFICATION_EMAIL`.
    *(For local Prisma Postgres development, run `npx prisma dev -n rmsweb -P 51217 --shadow-db-port 51218` and append `?sslmode=disable&pgbouncer=true&connection_limit=5` to `DATABASE_URL`.)*
 
 3. **Apply migrations & seed initial data:**
@@ -71,10 +72,7 @@ RMS operates strictly on a **direct consultative sales model**:
    npx prisma migrate deploy
    npm run db:seed
    ```
-
-4. **Default Local Seed Accounts** (override via `ADMIN_SEED_EMAIL` / `ADMIN_SEED_PASSWORD` before seeding):
-   - `SUPER_ADMIN`: `admin@rms-company.local` / `ChangeMeAdmin!2026`
-   - `ADMIN`: `sales@rms-company.local` / `SalesDesk!2026`
+   *(All admin seed credentials are read strictly from environment variables — zero passwords are stored in code.)*
 
 5. **Run development server:**
    ```bash

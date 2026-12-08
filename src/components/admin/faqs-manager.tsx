@@ -20,28 +20,33 @@ export function FaqsManager({ initialFaqs }: { initialFaqs: AdminFaqDTO[] }) {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!editing) return;
-    const isNew = !editing.id;
-    const res = await fetch("/api/admin/faqs", {
-      method: isNew ? "POST" : "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(editing),
-    });
-    const json = (await res.json()) as {
-      ok: boolean;
-      error?: string;
-      data?: AdminFaqDTO;
-    };
-    if (!res.ok || !json.ok || !json.data) {
-      setMsg(json.error ?? "Failed to save FAQ.");
-      return;
+    setMsg(null);
+    try {
+      const isNew = !editing.id;
+      const res = await fetch("/api/admin/faqs", {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(editing),
+      });
+      const json = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        data?: AdminFaqDTO;
+      };
+      if (!res.ok || !json.ok || !json.data) {
+        setMsg(json.error ?? "Failed to save FAQ.");
+        return;
+      }
+      setFaqs((prev) =>
+        isNew
+          ? [...prev, json.data!]
+          : prev.map((f) => (f.id === json.data!.id ? json.data! : f)),
+      );
+      setEditing(null);
+      setMsg("Saved FAQ entry.");
+    } catch {
+      setMsg("Network error saving FAQ.");
     }
-    setFaqs((prev) =>
-      isNew
-        ? [...prev, json.data!]
-        : prev.map((f) => (f.id === json.data!.id ? json.data! : f)),
-    );
-    setEditing(null);
-    setMsg("Saved FAQ entry.");
   }
 
   async function del(id: string) {
