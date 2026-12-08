@@ -20,6 +20,24 @@ export interface ResolvedSection {
   sortOrder: number;
 }
 
+export function resolvePublicSiteBaseUrl(canonicalBaseUrl?: string | null): string {
+  const candidates = [
+    canonicalBaseUrl,
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : null,
+    process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null,
+  ];
+  for (const c of candidates) {
+    const clean = c?.trim().replace(/\/+$/, "");
+    if (clean && /^https?:\/\/.+/i.test(clean)) {
+      return clean;
+    }
+  }
+  return "";
+}
+
 export async function getPublicCompanySettings() {
   const settings = await prisma.companySettings.findUnique({
     where: { id: "company_default" },
@@ -170,7 +188,7 @@ export async function buildPageMetadata(pageSlug: string, fallbackPath: string):
     company.footerDescription ||
     "An intelligent operating platform for modern food businesses.";
 
-  const baseUrl = company.canonicalBaseUrl?.trim() || process.env.NEXT_PUBLIC_SITE_URL?.trim() || "";
+  const baseUrl = resolvePublicSiteBaseUrl(company.canonicalBaseUrl);
   let metadataBase: URL | undefined;
   let canonicalUrl: string | undefined;
 

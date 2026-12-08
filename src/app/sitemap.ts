@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { getPublicCompanySettings } from "@/lib/cms";
+import { getPublicCompanySettings, resolvePublicSiteBaseUrl } from "@/lib/cms";
 
 export const dynamic = "force-dynamic";
 
@@ -17,12 +17,8 @@ const PUBLIC_PATHS = [
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const company = await getPublicCompanySettings();
-  const baseUrl =
-    company.canonicalBaseUrl?.trim() ||
-    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
-    "http://localhost:3000";
-
-  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const cleanBase =
+    resolvePublicSiteBaseUrl(company.canonicalBaseUrl) || "http://localhost:3000";
 
   return PUBLIC_PATHS.map((routePath) => ({
     url: `${cleanBase}${routePath}`,

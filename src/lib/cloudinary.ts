@@ -37,10 +37,29 @@ export function hasValidMediaMagicBytes(buf: Buffer, mime: string): boolean {
   return false;
 }
 
-function getCloudinaryCredentials() {
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
-  const apiKey = process.env.CLOUDINARY_API_KEY?.trim();
-  const apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+export function getCloudinaryCredentials(): {
+  cloudName?: string;
+  apiKey?: string;
+  apiSecret?: string;
+} {
+  let cloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+  let apiKey = process.env.CLOUDINARY_API_KEY?.trim();
+  let apiSecret = process.env.CLOUDINARY_API_SECRET?.trim();
+
+  const cloudinaryUrl = process.env.CLOUDINARY_URL?.trim();
+  if ((!cloudName || !apiKey || !apiSecret) && cloudinaryUrl) {
+    try {
+      const parsed = new URL(cloudinaryUrl);
+      if (parsed.protocol === "cloudinary:") {
+        cloudName = cloudName || parsed.hostname;
+        apiKey = apiKey || decodeURIComponent(parsed.username);
+        apiSecret = apiSecret || decodeURIComponent(parsed.password);
+      }
+    } catch {
+      // Ignore malformed CLOUDINARY_URL
+    }
+  }
+
   return { cloudName, apiKey, apiSecret };
 }
 

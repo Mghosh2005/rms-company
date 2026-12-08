@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { signAdminToken, verifyAdminToken, verifySameOriginRequest } from "@/lib/auth";
-import { hasValidMediaMagicBytes, isCloudinaryConfigured } from "@/lib/cloudinary";
+import {
+  getCloudinaryCredentials,
+  hasValidMediaMagicBytes,
+  isCloudinaryConfigured,
+} from "@/lib/cloudinary";
+import { normalizePoolerDatabaseUrl } from "@/lib/db";
 import { isResendConfigured, sendLeadNotificationEmail } from "@/lib/email";
 import { AdminRole } from "@prisma/client";
 import {
@@ -193,5 +198,33 @@ describe("CSRF origin verification, Cloudinary validation, and Resend resilience
 
     if (prevResend !== undefined) process.env.RESEND_API_KEY = prevResend;
     if (prevLeadEmail !== undefined) process.env.LEAD_NOTIFICATION_EMAIL = prevLeadEmail;
+  });
+
+  it("normalizes Neon pooler URLs and supports CLOUDINARY_URL fallback parsing", () => {
+    const normalized = normalizePoolerDatabaseUrl(
+      "postgresql://user:pass@ep-cool-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require",
+    );
+    expect(normalized).toContain("pgbouncer=true");
+    expect(normalized).toContain("connect_timeout=15");
+
+    const prevUrl = process.env.CLOUDINARY_URL;
+    const prevName = process.env.CLOUDINARY_CLOUD_NAME;
+    const prevKey = process.env.CLOUDINARY_API_KEY;
+    const prevSec = process.env.CLOUDINARY_API_SECRET;
+    delete process.env.CLOUDINARY_CLOUD_NAME;
+    delete process.env.CLOUDINARY_API_KEY;
+    delete process.env.CLOUDINARY_API_SECRET;
+    process.env.CLOUDINARY_URL = "cloudinary://key123:secret456@demo-cloud";
+
+    const parsed = getCloudinaryCredentials();
+    expect(parsed.cloudName).toBe("demo-cloud");
+    expect(parsed.apiKey).toBe("key123");
+    expect(parsed.apiSecret).toBe("secret456");
+
+    if (prevUrl !== undefined) process.env.CLOUDINARY_URL = prevUrl;
+    else delete process.env.CLOUDINARY_URL;
+    if (prevName !== undefined) process.env.CLOUDINARY_CLOUD_NAME = prevName;
+    if (prevKey !== undefined) process.env.CLOUDINARY_API_KEY = prevKey;
+    if (prevSec !== undefined) process.env.CLOUDINARY_API_SECRET = prevSec;
   });
 });

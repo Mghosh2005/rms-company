@@ -39,7 +39,7 @@
    Set it as `AUTH_SECRET` in Vercel Project Settings (Production & Preview).
 2. Configure all environment variables from [ENV_REFERENCE.md](./ENV_REFERENCE.md) inside Vercel Project Settings.
 3. Verify build settings match [vercel.json](./vercel.json):
-   - **Build Command:** `npm run vercel-build` (`prisma migrate deploy && prisma generate && next build`)
+   - **Build Command:** `npm run vercel-build` (`scripts/vercel-build.mjs`, which normalizes Neon `-pooler` / Vercel Postgres env vars, runs `prisma migrate deploy`, runs `prisma generate`, executes idempotent initial seeding automatically when `ADMIN_SEED_EMAIL` and `>=12`-char `ADMIN_SEED_PASSWORD` are present, and runs `next build`)
    - **Framework Preset:** Next.js (`Node.js 22.x` / `24.x`)
 4. Deploy to Vercel Preview / Production and confirm `GET https://<your-domain>/api/health` returns `{"ok":true,"database":"connected"}`.
 5. Run the initial production seed **once** against the Neon database with `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` exported securely in CLI:

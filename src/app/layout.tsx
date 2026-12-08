@@ -6,6 +6,7 @@ import {
   JetBrains_Mono,
   Manrope,
 } from "next/font/google";
+import { resolvePublicSiteBaseUrl } from "@/lib/cms";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -36,11 +37,8 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-const siteUrlRaw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-const defaultMetadataBase =
-  siteUrlRaw && /^https?:\/\/.+/i.test(siteUrlRaw)
-    ? new URL(siteUrlRaw)
-    : new URL("http://localhost:3000");
+const resolvedSiteOrigin = resolvePublicSiteBaseUrl() || "http://localhost:3000";
+const defaultMetadataBase = new URL(resolvedSiteOrigin);
 
 export const metadata: Metadata = {
   metadataBase: defaultMetadataBase,
